@@ -1,7 +1,7 @@
 "use client";
 
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from "react";
-import api from "@/lib/api";
+import api, { sessionRefused } from "@/lib/api";
 import type { LoginRequest, LoginResponse, User, PasskeyOptions } from "@/types";
 import { getPasskey, type PasskeyRequest } from "@/lib/passkey";
 import { useRouter } from "next/navigation";
@@ -46,7 +46,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const newToken = res.data.accessToken;
         sessionStorage.setItem("accessToken", newToken);
         setToken(newToken);
-      } catch {
+      } catch (err) {
+        // Only a refused session ends it; after a network blip or a 5xx the token
+        // is still valid and the next tick tries again.
+        if (!sessionRefused(err)) return;
         clearKeepAlive();
         sessionStorage.removeItem("accessToken");
         setToken(null);
