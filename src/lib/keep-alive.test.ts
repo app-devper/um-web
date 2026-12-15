@@ -34,4 +34,12 @@ describe("keepAliveTick", () => {
       expect(await keepAliveTick(renew, () => stored)).toEqual({ kind: "kept" });
     }
   });
+  it("does not end a new session on a late 401 for the old token", async () => {
+    let stored = "old";
+    const renew = async () => {
+      stored = "new";
+      throw httpError(401);
+    };
+    expect(await keepAliveTick(renew, () => stored)).toEqual({ kind: "kept" });
+  });
 });

@@ -3,9 +3,9 @@ export function describeUserAgent(ua: string): string {
   if (!ua) return "Unknown device";
   const isMobile = /Mobile|Android|iPhone|iPad|iPod/.test(ua);
   let browser = "Browser";
-  if (/Edg\//.test(ua)) browser = "Edge";
-  else if (/Chrome\//.test(ua)) browser = "Chrome";
-  else if (/Firefox\//.test(ua)) browser = "Firefox";
+  if (/Edg(A|iOS)?\//.test(ua)) browser = "Edge";
+  else if (/(Chrome|CriOS)\//.test(ua)) browser = "Chrome";
+  else if (/(Firefox|FxiOS)\//.test(ua)) browser = "Firefox";
   else if (/Safari\//.test(ua)) browser = "Safari";
   let os = "";
   if (/Windows/.test(ua)) os = "Windows";

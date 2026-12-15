@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { Sidebar } from "@/components/sidebar";
@@ -8,8 +8,15 @@ import { Topbar } from "@/components/topbar";
 import { Button } from "@/components/ui/button";
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
-  const { token, isLoading, restoreFailed, restoreSession } = useAuth();
+  const { token, isLoading, restoreFailed, restoreSession, logout } = useAuth();
   const router = useRouter();
+  const [retrying, setRetrying] = useState(false);
+
+  const handleRetry = async () => {
+    setRetrying(true);
+    await restoreSession();
+    setRetrying(false);
+  };
 
   useEffect(() => {
     if (!isLoading && !token && !restoreFailed) {
@@ -29,7 +36,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     return (
       <div className="flex h-screen flex-col items-center justify-center gap-4 px-4 text-center" role="alert">
         <p className="text-sm text-muted-foreground">Could not reach the server. You are still signed in.</p>
-        <Button onClick={restoreSession}>Try again</Button>
+        <div className="flex gap-2">
+          <Button onClick={handleRetry} disabled={retrying}>{retrying ? "Trying..." : "Try again"}</Button>
+          <Button variant="outline" onClick={logout}>Sign out</Button>
+        </div>
       </div>
     );
   }

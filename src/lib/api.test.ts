@@ -1,6 +1,6 @@
 import { AxiosError, AxiosHeaders } from "axios";
 import { describe, expect, it } from "vitest";
-import { endsSessionOn401, sessionRefused } from "./api";
+import { answersStoredToken, endsSessionOn401, serverUnavailable, sessionRefused } from "./api";
 
 function httpError(status: number): AxiosError {
   const config = { headers: new AxiosHeaders() };
@@ -38,5 +38,30 @@ describe("sessionRefused", () => {
     expect(sessionRefused(httpError(429))).toBe(false);
     expect(sessionRefused(new AxiosError("Network Error", "ERR_NETWORK"))).toBe(false);
     expect(sessionRefused(new Error("boom"))).toBe(false);
+  });
+});
+
+describe("serverUnavailable", () => {
+  it("is true when trying again may help", () => {
+    expect(serverUnavailable(new AxiosError("Network Error", "ERR_NETWORK"))).toBe(true);
+    expect(serverUnavailable(httpError(503))).toBe(true);
+    expect(serverUnavailable(httpError(429))).toBe(true);
+  });
+  it("is false when UM gave a final answer", () => {
+    expect(serverUnavailable(httpError(401))).toBe(false);
+    expect(serverUnavailable(httpError(403))).toBe(false);
+    expect(serverUnavailable(httpError(404))).toBe(false);
+    expect(serverUnavailable(new Error("boom"))).toBe(false);
+  });
+});
+
+describe("answersStoredToken", () => {
+  it("ignores an answer to an older token once another one is stored", () => {
+    expect(answersStoredToken("Bearer old", "new")).toBe(false);
+    expect(answersStoredToken("Bearer new", "new")).toBe(true);
+  });
+  it("holds when nothing is stored any more", () => {
+    expect(answersStoredToken("Bearer old", null)).toBe(true);
+    expect(answersStoredToken(undefined, null)).toBe(true);
   });
 });

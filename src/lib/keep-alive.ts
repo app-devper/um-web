@@ -16,6 +16,7 @@ export async function keepAliveTick(
     const token = await renew();
     return storedToken() === sent ? { kind: "renewed", token } : { kind: "kept" };
   } catch (err) {
+    if (storedToken() !== sent && storedToken() !== null) return { kind: "kept" };
     if (sessionRefused(err)) return { kind: "refused" };
     console.warn("keep-alive failed, will retry", err instanceof Error ? err.message : err);
     return { kind: "kept" };

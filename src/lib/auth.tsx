@@ -1,7 +1,7 @@
 "use client";
 
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from "react";
-import api, { sessionRefused } from "@/lib/api";
+import api, { serverUnavailable, sessionRefused } from "@/lib/api";
 import type { LoginRequest, LoginResponse, User, PasskeyOptions } from "@/types";
 import { keepAliveTick } from "@/lib/keep-alive";
 import { getPasskey, type PasskeyRequest } from "@/lib/passkey";
@@ -80,15 +80,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const startSession = useCallback(
     async (accessToken: string) => {
       sessionStorage.setItem("accessToken", accessToken);
-      setToken(accessToken);
       try {
         await fetchCurrentUser();
-      } catch {
+      } catch (err) {
+        if (serverUnavailable(err)) {
+          // Signed in, but the user could not be loaded: the dashboard offers a retry.
+          setRestoreFailed(true);
+          router.push("/");
+          return;
+        }
         sessionStorage.removeItem("accessToken");
         setToken(null);
         setUser(null);
         throw new Error("failed to bootstrap user");
       }
+      setToken(accessToken);
+      setRestoreFailed(false);
       startKeepAlive();
       router.push("/");
     },
@@ -128,26 +135,38 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     sessionStorage.removeItem("accessToken");
     setToken(null);
     setUser(null);
+    setRestoreFailed(false);
     router.push("/login");
   }, [clearKeepAlive, router]);
 
   const restoreSession = useCallback(async () => {
     const stored = sessionStorage.getItem("accessToken");
-    if (!stored) return;
+    if (!stored) {
+      setRestoreFailed(false);
+      return;
+    }
+    // A sign-in or a sign-out while this runs must win over its answer.
+    const changed = () => sessionStorage.getItem("accessToken") !== stored;
     try {
       const res = await api.get<User>("/user/info");
+      if (changed()) return;
       setToken(stored);
       setUser(res.data);
       setRestoreFailed(false);
       startKeepAlive();
     } catch (err) {
-      if (sessionRefused(err)) {
-        sessionStorage.removeItem("accessToken");
-        setRestoreFailed(false);
+      if (changed()) {
+        // Gone means signed out, or refused with a 401 (api.ts removed it).
+        if (!sessionStorage.getItem("accessToken")) setRestoreFailed(false);
         return;
       }
-      // UM could not be reached: the token may still be good, so keep it and offer a retry.
-      setRestoreFailed(true);
+      if (serverUnavailable(err)) {
+        // The token may still be good, so keep it and offer a retry.
+        setRestoreFailed(true);
+        return;
+      }
+      sessionStorage.removeItem("accessToken");
+      setRestoreFailed(false);
     }
   }, [startKeepAlive]);
 
