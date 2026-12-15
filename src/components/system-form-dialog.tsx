@@ -32,6 +32,14 @@ const emptyCreate: CreateSystemRequest = { clientId: "", systemCode: "", host: "
 
 export function CreateSystemDialog({ open, onOpenChange, catalog, onSubmit, loading }: CreateSystemDialogProps) {
   const [form, setForm] = useState<CreateSystemRequest>(emptyCreate);
+  const [prevOpen, setPrevOpen] = useState(open);
+
+  // Cleared on open, not after submit: a refused save keeps what was typed.
+  if (open !== prevOpen) {
+    setPrevOpen(open);
+    if (open) setForm(emptyCreate);
+  }
+
   const chosen = catalog.find((entry) => entry.systemCode === form.systemCode);
 
   const choose = (systemCode: string) => {
@@ -42,7 +50,6 @@ export function CreateSystemDialog({ open, onOpenChange, catalog, onSubmit, load
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     await onSubmit(form);
-    setForm(emptyCreate);
   };
 
   return (
@@ -98,11 +105,11 @@ interface EditSystemDialogProps {
 
 export function EditSystemDialog({ open, onOpenChange, system, onSubmit, loading }: EditSystemDialogProps) {
   const [host, setHost] = useState("");
-  const [prevSystem, setPrevSystem] = useState(system);
+  const [prevOpen, setPrevOpen] = useState(open);
 
-  if (system !== prevSystem) {
-    setPrevSystem(system);
-    if (system) setHost(system.host || "");
+  if (open !== prevOpen) {
+    setPrevOpen(open);
+    if (open && system) setHost(system.host || "");
   }
 
   const handleSubmit = async (e: React.FormEvent) => {

@@ -134,11 +134,11 @@ export function EditUserDialog({ open, onOpenChange, user, onSubmit, loading }: 
     email: "",
   });
 
-  const [prevUser, setPrevUser] = useState(user);
+  const [prevOpen, setPrevOpen] = useState(open);
 
-  if (user !== prevUser) {
-    setPrevUser(user);
-    if (user) {
+  if (open !== prevOpen) {
+    setPrevOpen(open);
+    if (open && user) {
       setForm({
         firstName: user.firstName || "",
         lastName: user.lastName || "",
