@@ -3,6 +3,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from "react";
 import api, { sessionRefused } from "@/lib/api";
 import type { LoginRequest, LoginResponse, User, PasskeyOptions } from "@/types";
+import { keepAliveTick } from "@/lib/keep-alive";
 import { getPasskey, type PasskeyRequest } from "@/lib/passkey";
 import { useRouter } from "next/navigation";
 
@@ -14,6 +15,9 @@ interface AuthContextType {
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
   isLoading: boolean;
+  /** A stored session could not be checked because UM was unreachable; restoreSession tries again. */
+  restoreFailed: boolean;
+  restoreSession: () => Promise<void>;
 }
 
 /** A passkey login: how to prompt, and the username typed on the form when the passkey answers. */
@@ -28,6 +32,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [token, setToken] = useState<string | null>(null);
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [restoreFailed, setRestoreFailed] = useState(false);
   const keepAliveRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const router = useRouter();
 
@@ -41,15 +46,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const startKeepAlive = useCallback(() => {
     clearKeepAlive();
     keepAliveRef.current = setInterval(async () => {
-      try {
-        const res = await api.get<LoginResponse>("/auth/keep-alive");
-        const newToken = res.data.accessToken;
-        sessionStorage.setItem("accessToken", newToken);
-        setToken(newToken);
-      } catch (err) {
-        // Only a refused session ends it; after a network blip or a 5xx the token
-        // is still valid and the next tick tries again.
-        if (!sessionRefused(err)) return;
+      const result = await keepAliveTick(
+        async () => (await api.get<LoginResponse>("/auth/keep-alive")).data.accessToken,
+        () => sessionStorage.getItem("accessToken")
+      );
+      if (result.kind === "renewed") {
+        sessionStorage.setItem("accessToken", result.token);
+        setToken(result.token);
+      } else if (result.kind === "refused") {
         clearKeepAlive();
         sessionStorage.removeItem("accessToken");
         setToken(null);
@@ -67,8 +71,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const refreshUser = useCallback(async () => {
     try {
       await fetchCurrentUser();
-    } catch {
-      setUser(null);
+    } catch (err) {
+      // The session still stands unless UM refused it; keep showing the user we have.
+      if (sessionRefused(err)) setUser(null);
     }
   }, [fetchCurrentUser]);
 
@@ -114,44 +119,47 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const logout = useCallback(async () => {
+    clearKeepAlive();
     try {
       await api.post("/auth/logout");
     } catch {
       // ignore
     }
-    clearKeepAlive();
     sessionStorage.removeItem("accessToken");
     setToken(null);
     setUser(null);
     router.push("/login");
   }, [clearKeepAlive, router]);
 
-  useEffect(() => {
-    const restoreSession = async () => {
-      const stored = sessionStorage.getItem("accessToken");
-      if (!stored) return null;
+  const restoreSession = useCallback(async () => {
+    const stored = sessionStorage.getItem("accessToken");
+    if (!stored) return;
+    try {
       const res = await api.get<User>("/user/info");
-      return { stored, user: res.data };
-    };
-    restoreSession()
-      .then((session) => {
-        if (session) {
-          setToken(session.stored);
-          setUser(session.user);
-          startKeepAlive();
-        }
-      })
-      .catch(() => {
+      setToken(stored);
+      setUser(res.data);
+      setRestoreFailed(false);
+      startKeepAlive();
+    } catch (err) {
+      if (sessionRefused(err)) {
         sessionStorage.removeItem("accessToken");
-        setToken(null);
-        setUser(null);
-      })
+        setRestoreFailed(false);
+        return;
+      }
+      // UM could not be reached: the token may still be good, so keep it and offer a retry.
+      setRestoreFailed(true);
+    }
+  }, [startKeepAlive]);
+
+  useEffect(() => {
+    Promise.resolve()
+      .then(restoreSession)
       .finally(() => setIsLoading(false));
     return () => clearKeepAlive();
-  }, [startKeepAlive, clearKeepAlive]);
+  }, [restoreSession, clearKeepAlive]);
 
   return (
-    <AuthContext.Provider value={{ token, user, login, loginWithPasskey, logout, refreshUser, isLoading }}>
+    <AuthContext.Provider value={{ token, user, login, loginWithPasskey, logout, refreshUser, isLoading, restoreFailed, restoreSession }}>
       {children}
     </AuthContext.Provider>
   );

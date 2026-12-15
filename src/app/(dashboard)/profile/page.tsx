@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { useAuth } from "@/lib/auth";
 import api from "@/lib/api";
+import { describeUserAgent } from "@/lib/user-agent";
 import type { UpdateUserRequest, ChangePasswordRequest, AppError, System, Session } from "@/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,23 +16,6 @@ import { PasskeysCard } from "@/components/passkeys-card";
 import { toast } from "sonner";
 import axios from "axios";
 import { Monitor, Smartphone, Trash2 } from "lucide-react";
-
-function describeUserAgent(ua: string): string {
-  if (!ua) return "Unknown device";
-  const isMobile = /Mobile|Android|iPhone|iPad|iPod/.test(ua);
-  let browser = "Browser";
-  if (/Edg\//.test(ua)) browser = "Edge";
-  else if (/Chrome\//.test(ua)) browser = "Chrome";
-  else if (/Firefox\//.test(ua)) browser = "Firefox";
-  else if (/Safari\//.test(ua)) browser = "Safari";
-  let os = "";
-  if (/Windows/.test(ua)) os = "Windows";
-  else if (/Mac OS X|Macintosh/.test(ua)) os = "macOS";
-  else if (/Android/.test(ua)) os = "Android";
-  else if (/iPhone|iPad|iPod/.test(ua)) os = "iOS";
-  else if (/Linux/.test(ua)) os = "Linux";
-  return [browser, os].filter(Boolean).join(" on ") + (isMobile ? " (mobile)" : "");
-}
 
 function formatRelative(iso: string): string {
   const d = new Date(iso);
